@@ -487,7 +487,12 @@ function renderRatioAll(){
   const dm={}; div.dates.forEach((d,i)=>dm[d]=div.closes[i]);
   const all=(DATA.broad||[]).slice();
   const cybE=all.find(x=>x.key==='cyb');
-  const ordered=[cybE,...all.filter(x=>x.key!=='cyb')];
+  const lv1=(DATA.series||[]).find(x=>x.key==='lv159547');
+  const lv2=(DATA.series||[]).find(x=>x.key==='lv515450');
+  const specials=[];
+  if(lv1) specials.push({...lv1,key:'cyblv1',short:'创业板 / 红利低波',name:'创业板指数 ÷ 华夏红利低波ETF159547',code:'399006/159547',_num:cybE,_den:lv1});
+  if(lv2) specials.push({...lv2,key:'cyblv2',short:'创业板 / 标普红利低波',name:'创业板指数 ÷ 南方标普红利低波ETF515450',code:'399006/515450',_num:cybE,_den:lv2});
+  const ordered=[cybE,...specials,...all.filter(x=>x.key!=='cyb')];
   const grid=document.getElementById('grid-ratio-all');
   if(!grid.dataset.built){
     grid.innerHTML=ordered.map(e=>`<div class="card">
@@ -502,7 +507,12 @@ function renderRatioAll(){
     grid.dataset.built='1';
   }
   ordered.forEach(e=>{
-    let pts=e.dates.map((d,i)=>dm[d]?[d,e.closes[i]/dm[d],e.closes[i],dm[d]]:null).filter(Boolean);
+    let pts;
+    if(e._num){ const nm={}; e._num.dates.forEach((d,i)=>nm[d]=e._num.closes[i]);
+      pts=e._den.dates.map((d,i)=>nm[d]?[d,nm[d]/e._den.closes[i],nm[d],e._den.closes[i]]:null).filter(Boolean);
+    } else {
+      pts=e.dates.map((d,i)=>dm[d]?[d,e.closes[i]/dm[d],e.closes[i],dm[d]]:null).filter(Boolean);
+    }
     if(rangeDays) pts=pts.slice(-Math.min(rangeDays,pts.length));
     if(!pts.length) return;
     const dates=pts.map(p=>p[0]), vals=pts.map(p=>+p[1].toFixed(4)), idxVals=pts.map(p=>p[2]), divVals=pts.map(p=>p[3]);
@@ -511,7 +521,7 @@ function renderRatioAll(){
     const chg=n=>vals.length>n?+(((last-vals[vals.length-1-n])/vals[vals.length-1-n])*100).toFixed(2):null;
     document.getElementById('rv-'+e.key).textContent=last.toFixed(3);
     document.getElementById('rd-'+e.key).textContent=dates[dates.length-1]+' 收盘';
-    document.getElementById('rt-'+e.key).textContent=`${e.name} ÷ 中证红利指数 · ${dates[0].slice(0,4)}年起`;
+    document.getElementById('rt-'+e.key).textContent=e._num?`${e.name} · ${dates[0].slice(0,4)}年起`:`${e.name} ÷ 中证红利指数 · ${dates[0].slice(0,4)}年起`;
     document.getElementById('rs-'+e.key).innerHTML=
       `<div class="stat"><span class="k">今日</span>${fmtPct(chg(1))}</div>`+
       `<div class="stat"><span class="k">近1月</span>${fmtPct(chg(22))}</div>`+
@@ -538,9 +548,9 @@ function renderRatioAll(){
         {type:'value',scale:true,splitLine:{show:false},
          axisLabel:{color:c,fontSize:11}}],
       series:[
-        {name:e.short,type:'line',data:idxVals,showSymbol:false,smooth:false,
+        {name:e._num?'创业板指':e.short,type:'line',data:idxVals,showSymbol:false,smooth:false,
          lineStyle:{width:1.2,color:'#0d9488'},itemStyle:{color:'#0d9488'}},
-        {name:'中证红利',type:'line',data:divVals,showSymbol:false,smooth:false,
+        {name:e._num?'红利低波ETF':'中证红利',type:'line',data:divVals,showSymbol:false,smooth:false,
          lineStyle:{width:1.2,color:'#7c8cf8'},itemStyle:{color:'#7c8cf8'}},
         {name:e.short+' / 红利',type:'line',yAxisIndex:1,data:vals,showSymbol:false,smooth:false,
          lineStyle:{width:1.8,color:c},itemStyle:{color:c},

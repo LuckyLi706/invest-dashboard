@@ -423,6 +423,8 @@ def main():
         ("ixic", "纳斯达克", "Nasdaq Composite", "IXIC", "美股指数", lambda: yahoo_inc("%5EIXIC", S("series", "ixic"))),
         ("ndx", "纳斯达克100", "Nasdaq-100", "NDX", "美股指数", lambda: yahoo_inc("%5ENDX", S("series", "ndx"))),
         ("dji", "道琼斯", "Dow Jones Industrial Average", "DJI", "美股指数", lambda: yahoo_inc("%5EDJI", S("series", "dji"))),
+        ("lv159547", "红利低波ETF", "华夏中证红利低波动ETF", "159547", "ETF", lambda: tencent_inc("sz159547", S("series", "lv159547"), cap=8000)),
+        ("lv515450", "标普红利低波ETF", "南方标普红利低波50ETF", "515450", "ETF", lambda: tencent_inc("sh515450", S("series", "lv515450"), cap=8000)),
         ("spx", "标普500", "S&P 500 Index", "SPX", "美股指数", lambda: yahoo_inc("%5EGSPC", S("series", "spx"))),
     ]
     broad_specs = [
