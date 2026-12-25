@@ -156,9 +156,8 @@
     <div class="grid" id="grid-yield"></div>
   </section>
   <section id="sec-ratio" style="display:none">
-    <div class="panel-title"><span class="dot" style="background:#e11d48"></span>各指数 ÷ 中证红利 · 归一化对比（起点=100）</div>
-    <div class="compare-box"><div class="chart" id="cmp-ratio" style="height:340px"></div></div>
-    <div class="broad-grid" id="grid-ratio-all"></div>
+    <div class="panel-title"><span class="dot" style="background:#e11d48"></span>A股宽基指数 ÷ 中证红利 · 比值走势（全历史）</div>
+    <div class="grid" id="grid-ratio-all"></div>
   </section>
 </main>
 <footer class="wrap">
@@ -486,67 +485,62 @@ function renderYieldCards(){
 function renderRatioAll(){
   const div=(DATA.series||[]).find(x=>x.key==='div'); if(!div) return;
   const dm={}; div.dates.forEach((d,i)=>dm[d]=div.closes[i]);
-  const all=[...(DATA.broad||[]),...(DATA.series||[])].filter(x=>x.key!=='div');
-  const cybE=all.find(x=>x.key==='cyb'); const ordered=[cybE,...all.filter(x=>x.key!=='cyb')];
-  const palette=['#e11d48','#2f6bff','#25b877','#f59e0b','#7c3aed','#0891b2','#db2777','#65a30d','#ea580c','#9333ea','#0ea5a5','#b06cff','#e15a97','#64748b','#eda33a','#0284c7','#7c5cff','#ff9f43','#0d9488','#b45309','#4d7c0f','#be185d','#1d4ed8','#a16207','#0f766e'];
+  const all=(DATA.broad||[]).slice();
+  const cybE=all.find(x=>x.key==='cyb');
+  const ordered=[cybE,...all.filter(x=>x.key!=='cyb')];
   const grid=document.getElementById('grid-ratio-all');
   if(!grid.dataset.built){
     grid.innerHTML=ordered.map(e=>`<div class="card">
       <div class="card-head"><div><div class="card-name">${e.short} / 红利<span class="code">${e.code}</span></div>
       <div class="card-type" id="rt-${e.key}"></div></div>
-      <div class="last-val"><div class="v" id="rv-${e.key}">--</div></div></div>
-      <div class="chart" style="height:150px" id="rc-${e.key}"></div></div>`).join('');
+      <div class="last-val"><div class="v" id="rv-${e.key}">--</div>
+      <div class="d" id="rd-${e.key}"></div></div></div>
+      <div class="stats" id="rs-${e.key}"></div>
+      <div class="chart" id="rc-${e.key}"></div>
+      <div class="chg-label">每日涨跌幅</div>
+      <div class="chg-chart" id="rg-${e.key}"></div></div>`).join('');
     grid.dataset.built='1';
   }
-
-  const cmpSeries=ordered.map((e,idx)=>{
-    const pts=e.dates.map((d,i)=>dm[d]?[d,e.closes[i]/dm[d]]:null).filter(Boolean);
-    if(!pts.length) return null;
-    const base=pts[0][1];
-    return {name:e.short,type:'line',showSymbol:false,smooth:false,
-      z:e.key==='cyb'?10:2,
-      data:pts.map(p=>[p[0],+(p[1]/base*100).toFixed(2)]),
-      lineStyle:{width:e.key==='cyb'?2.6:1.1,color:palette[idx%palette.length],opacity:e.key==='cyb'?1:0.7},
-      itemStyle:{color:palette[idx%palette.length]}};
-  }).filter(Boolean);
-  let cmp=charts['cmp-ratio'];
-  if(!cmp){ cmp=echarts.init(document.getElementById('cmp-ratio')); charts['cmp-ratio']=cmp; }
-  cmp.setOption({backgroundColor:'transparent',
-    tooltip:{trigger:'axis',backgroundColor:'#fff',borderColor:'#e8eaee',
-      textStyle:{color:'#191d23',fontSize:12},
-      extraCssText:'box-shadow:0 6px 20px rgba(15,23,42,.12);border-radius:8px;padding:8px 10px;max-height:60vh;overflow:auto;'},
-    legend:{top:0,type:'scroll',textStyle:{color:'#5c6470',fontSize:11}},
-    grid:{left:8,right:14,top:44,bottom:8,containLabel:true},
-    xAxis:{type:'time',axisLine:{lineStyle:{color:'#e8eaee'}},axisTick:{show:false},
-      axisLabel:{color:'#8a919e',fontSize:11,formatter:'{yyyy}'}},
-    yAxis:{type:'log',splitLine:{lineStyle:{color:'#eef0f3'}},
-      axisLabel:{color:'#8a919e',fontSize:11}},
-    series:cmpSeries},true);
-  ordered.forEach((e,idx)=>{
-    const pts=e.dates.map((d,i)=>dm[d]?[d,+(e.closes[i]/dm[d]).toFixed(5)]:null).filter(Boolean);
+  ordered.forEach(e=>{
+    let pts=e.dates.map((d,i)=>dm[d]?[d,e.closes[i]/dm[d]]:null).filter(Boolean);
+    if(rangeDays) pts=pts.slice(-Math.min(rangeDays,pts.length));
     if(!pts.length) return;
-    const last=pts[pts.length-1][1];
-    const vals=pts.map(p=>p[1]);
+    const dates=pts.map(p=>p[0]), vals=pts.map(p=>+p[1].toFixed(4));
+    const last=vals[vals.length-1];
     const pct=(vals.filter(v=>v<last).length/vals.length*100).toFixed(0);
-    document.getElementById('rv-'+e.key).textContent=last<0.01?last.toFixed(5):last.toFixed(3);
-    document.getElementById('rt-'+e.key).textContent=
-      `${pts[0][0].slice(0,4)}年起 · 历史分位 ${pct}%`;
+    const chg=n=>vals.length>n?+(((last-vals[vals.length-1-n])/vals[vals.length-1-n])*100).toFixed(2):null;
+    document.getElementById('rv-'+e.key).textContent=last.toFixed(3);
+    document.getElementById('rd-'+e.key).textContent=dates[dates.length-1]+' 收盘';
+    document.getElementById('rt-'+e.key).textContent=`${e.name} ÷ 中证红利指数 · ${dates[0].slice(0,4)}年起`;
+    document.getElementById('rs-'+e.key).innerHTML=
+      `<div class="stat"><span class="k">今日</span>${fmtPct(chg(1))}</div>`+
+      `<div class="stat"><span class="k">近1月</span>${fmtPct(chg(22))}</div>`+
+      `<div class="stat"><span class="k">近3月</span>${fmtPct(chg(66))}</div>`+
+      `<div class="stat"><span class="k">近1年</span>${fmtPct(chg(252))}</div>`+
+      `<div class="stat"><span class="k">历史分位</span><span class="n">${pct}%</span></div>`;
+    const c=BROAD_COLORS[e.key]||'#2f6bff';
     let ch=charts['rc-'+e.key];
     if(!ch){ ch=echarts.init(document.getElementById('rc-'+e.key)); charts['rc-'+e.key]=ch; }
-    const c=palette[idx%palette.length];
     ch.setOption({backgroundColor:'transparent',
       tooltip:{trigger:'axis',backgroundColor:'#fff',borderColor:'#e8eaee',
         textStyle:{color:'#191d23',fontSize:12},
         extraCssText:'box-shadow:0 6px 20px rgba(15,23,42,.12);border-radius:8px;padding:8px 10px;',
-        formatter:ps=>`${ps[0].value[0]}<br/>比值 ${ps[0].value[1]}`},
-      grid:{left:4,right:10,top:12,bottom:4,containLabel:true},
-      xAxis:{type:'time',axisLine:{lineStyle:{color:'#e8eaee'}},axisTick:{show:false},
-        axisLabel:{color:'#8a919e',fontSize:10,formatter:'{yyyy}'}},
+        formatter:ps=>`${ps[0].axisValue}<br/>比值 ${ps[0].value}`},
+      legend:{top:0,textStyle:{color:'#5c6470',fontSize:12}},
+      grid:{left:8,right:14,top:34,bottom:8,containLabel:true},
+      xAxis:{type:'category',data:dates,boundaryGap:false,
+        axisLine:{lineStyle:{color:'#e8eaee'}},axisTick:{show:false},
+        axisLabel:{color:'#8a919e',fontSize:11,
+          formatter:(v,i)=>i%Math.ceil(dates.length/8)===0?v.slice(0,4):''}},
       yAxis:{type:'value',scale:true,splitLine:{lineStyle:{color:'#eef0f3'}},
-        axisLabel:{color:'#8a919e',fontSize:10}},
-      series:[{type:'line',data:pts,showSymbol:false,smooth:false,
-        lineStyle:{width:e.key==='cyb'?2.2:1.4,color:c},itemStyle:{color:c},
-        areaStyle:{color:c,opacity:0.06}}]},true);
+        axisLabel:{color:'#8a919e',fontSize:11}},
+      series:[{name:e.short+' / 红利',type:'line',data:vals,showSymbol:false,smooth:false,
+        lineStyle:{width:1.6,color:c},itemStyle:{color:c},
+        areaStyle:{color:c,opacity:0.08}}]},true);
+    const g=[null]; for(let i=1;i<vals.length;i++) g.push(+(((vals[i]-vals[i-1])/vals[i-1])*100).toFixed(2));
+    let bg=charts['rg-'+e.key];
+    if(!bg){ bg=echarts.init(document.getElementById('rg-'+e.key)); charts['rg-'+e.key]=bg; }
+    bg.setOption(barOption(dates,g),true);
   });
 }
 function renderRatio(){
