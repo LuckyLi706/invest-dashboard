@@ -166,6 +166,9 @@
       </div>
       <div class="stats" id="ratio-stats"></div>
       <div class="chart" style="height:420px" id="ch-ratio"></div>
+      <div class="card-name" style="margin-top:18px">各指数 ÷ 中证红利比值（全历史，对数轴）</div>
+      <div class="card-type">创业板指置顶加粗；其余指数按各自最长历史绘制，点图例可开关</div>
+      <div class="chart" style="height:460px" id="ch-ratio-all"></div>
     </div>
   </section>
 </main>
@@ -382,7 +385,7 @@ function renderAll(){
   renderCards('def'); renderCards('atk'); renderCards('hk'); renderCards('us');
   renderBroad();
   renderYield();
-  renderRatio();
+  renderRatio(); renderRatioAll();
 }
 
 const YIELD_COLORS = { cn1y:'#65a30d', cn3y:'#f59e0b', cn5y:'#7c5cff', cn10y:'#0891b2', cn30y:'#db2777' };
@@ -489,6 +492,36 @@ function renderYieldCards(){
   });
 }
 
+
+
+function renderRatioAll(){
+  const div=(DATA.series||[]).find(x=>x.key==='div'); if(!div) return;
+  const dm={}; div.dates.forEach((d,i)=>dm[d]=div.closes[i]);
+  const all=[...(DATA.broad||[]),...(DATA.series||[])].filter(x=>x.key!=='div');
+  all.sort((a,b)=>(a.key==='cyb'?-1:b.key==='cyb'?1:0));
+  const palette=['#e11d48','#2f6bff','#25b877','#f59e0b','#7c3aed','#0891b2','#db2777','#65a30d','#ea580c','#9333ea','#0ea5a5','#b06cff','#e15a97','#64748b','#eda33a','#0284c7','#7c5cff','#ff9f43','#0d9488','#b45309','#4d7c0f','#be185d','#1d4ed8','#a16207','#0f766e'];
+  const series=all.map((e,idx)=>{
+    const pts=e.dates.map((d,i)=>dm[d]?[d,+(e.closes[i]/dm[d]).toFixed(5)]:null).filter(Boolean);
+    const top=e.key==='cyb';
+    return {name:e.short+(top?'（置顶）':''),type:'line',data:pts,showSymbol:false,
+      smooth:false,z:top?10:2,
+      lineStyle:{width:top?2.6:1.1,color:palette[idx%palette.length],opacity:top?1:0.75},
+      itemStyle:{color:palette[idx%palette.length]}};
+  });
+  let ch=charts['ratio-all'];
+  if(!ch){ ch=echarts.init(document.getElementById('ch-ratio-all')); charts['ratio-all']=ch; }
+  ch.setOption({backgroundColor:'transparent',
+    tooltip:{trigger:'axis',backgroundColor:'#fff',borderColor:'#e8eaee',
+      textStyle:{color:'#191d23',fontSize:12},
+      extraCssText:'box-shadow:0 6px 20px rgba(15,23,42,.12);border-radius:8px;padding:8px 10px;max-height:60vh;overflow:auto;'},
+    legend:{top:0,type:'scroll',textStyle:{color:'#5c6470',fontSize:11}},
+    grid:{left:8,right:14,top:44,bottom:8,containLabel:true},
+    xAxis:{type:'time',axisLine:{lineStyle:{color:'#e8eaee'}},axisTick:{show:false},
+      axisLabel:{color:'#8a919e',fontSize:11,formatter:'{yyyy}'}},
+    yAxis:{type:'log',splitLine:{lineStyle:{color:'#eef0f3'}},
+      axisLabel:{color:'#8a919e',fontSize:11}},
+    series},true);
+}
 
 function renderRatio(){
   const cyb=(DATA.broad||[]).find(x=>x.key==='cyb');

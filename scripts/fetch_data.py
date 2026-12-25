@@ -231,8 +231,8 @@ def tencent_inc(code, old, day=False, cap=TARGET):
 
 
 def yahoo_inc(symbol, old):
-    rng = "1y" if incremental_ok(old) else "10y"
-    return merge_pts(old, yahoo_index(symbol, rng=rng))
+    rng = "1y" if (incremental_ok(old) and len(old or [])>=7000) else "max"
+    return merge_pts(old, yahoo_index(symbol, rng=rng), cap=8000)
 
 
 # ---------- 国债收益率 ----------
@@ -412,34 +412,34 @@ def main():
         return existing.get((sec, key))
 
     specs = [
-        ("bank", "银行", "中证银行指数", "399986", "指数", lambda: sina_inc("sz399986", S("series", "bank"))),
+        ("bank", "银行", "中证银行指数", "399986", "指数", lambda: sina_inc("sz399986", S("series", "bank"), cap=8000)),
         ("div", "红利", "中证红利指数", "000922", "指数", lambda: tencent_inc("sh000922", S("series", "div"), cap=8000)),
-        ("consume", "消费", "中证主要消费指数", "000932", "指数", lambda: sina_inc("sh000932", S("series", "consume"))),
-        ("telecom", "通信", "5G通信ETF", "515050", "ETF·跟踪中证5G通信主题指数", lambda: tencent_inc("sh515050", S("series", "telecom"))),
-        ("semi", "半导体", "半导体ETF", "512480", "ETF·跟踪中证全指半导体产品与设备指数", lambda: tencent_inc("sh512480", S("series", "semi"))),
-        ("chip", "芯片", "国证芯片指数", "980017", "指数", lambda: sina_inc("sz980017", S("series", "chip"))),
-        ("hsi", "恒生指数", "Hang Seng Index", "HSI", "港股指数", lambda: tencent_inc("hkHSI", S("series", "hsi"), day=True)),
-        ("hstech", "恒生科技", "Hang Seng TECH Index", "HSTECH", "港股指数", lambda: tencent_inc("hkHSTECH", S("series", "hstech"), day=True)),
+        ("consume", "消费", "中证主要消费指数", "000932", "指数", lambda: sina_inc("sh000932", S("series", "consume"), cap=8000)),
+        ("telecom", "通信", "5G通信ETF", "515050", "ETF·跟踪中证5G通信主题指数", lambda: tencent_inc("sh515050", S("series", "telecom"), cap=8000)),
+        ("semi", "半导体", "半导体ETF", "512480", "ETF·跟踪中证全指半导体产品与设备指数", lambda: tencent_inc("sh512480", S("series", "semi"), cap=8000)),
+        ("chip", "芯片", "国证芯片指数", "980017", "指数", lambda: sina_inc("sz980017", S("series", "chip"), cap=8000)),
+        ("hsi", "恒生指数", "Hang Seng Index", "HSI", "港股指数", lambda: tencent_inc("hkHSI", S("series", "hsi"), day=True, cap=8000)),
+        ("hstech", "恒生科技", "Hang Seng TECH Index", "HSTECH", "港股指数", lambda: tencent_inc("hkHSTECH", S("series", "hstech"), day=True, cap=8000)),
         ("ixic", "纳斯达克", "Nasdaq Composite", "IXIC", "美股指数", lambda: yahoo_inc("%5EIXIC", S("series", "ixic"))),
         ("ndx", "纳斯达克100", "Nasdaq-100", "NDX", "美股指数", lambda: yahoo_inc("%5ENDX", S("series", "ndx"))),
         ("dji", "道琼斯", "Dow Jones Industrial Average", "DJI", "美股指数", lambda: yahoo_inc("%5EDJI", S("series", "dji"))),
         ("spx", "标普500", "S&P 500 Index", "SPX", "美股指数", lambda: yahoo_inc("%5EGSPC", S("series", "spx"))),
     ]
     broad_specs = [
-        ("sse", "上证指数", "上证综合指数", "000001", "指数", lambda: sina_inc("sh000001", S("broad", "sse"))),
-        ("szcomp", "深证成指", "深证成份指数", "399001", "指数", lambda: sina_inc("sz399001", S("broad", "szcomp"))),
-        ("csi300", "沪深300", "沪深300指数", "000300", "指数", lambda: sina_inc("sh000300", S("broad", "csi300"))),
-        ("sse50", "上证50", "上证50指数", "000016", "指数", lambda: sina_inc("sh000016", S("broad", "sse50"))),
-        ("csia500", "中证A500", "中证A500指数", "000510", "指数", lambda: sina_inc("sh000510", S("broad", "csia500"))),
-        ("csi500", "中证500", "中证500指数", "000905", "指数", lambda: sina_inc("sh000905", S("broad", "csi500"))),
-        ("csi1000", "中证1000", "中证1000指数", "000852", "指数", lambda: sina_inc("sh000852", S("broad", "csi1000"))),
-        ("csi2000", "中证2000", "中证2000指数", "159531", "ETF·跟踪中证2000指数", lambda: tencent_inc("sz159531", S("broad", "csi2000"))),
-        ("sz100", "深证100", "深证100指数", "399330", "指数", lambda: sina_inc("sz399330", S("broad", "sz100"))),
+        ("sse", "上证指数", "上证综合指数", "000001", "指数", lambda: sina_inc("sh000001", S("broad", "sse"), cap=8000)),
+        ("szcomp", "深证成指", "深证成份指数", "399001", "指数", lambda: sina_inc("sz399001", S("broad", "szcomp"), cap=8000)),
+        ("csi300", "沪深300", "沪深300指数", "000300", "指数", lambda: sina_inc("sh000300", S("broad", "csi300"), cap=8000)),
+        ("sse50", "上证50", "上证50指数", "000016", "指数", lambda: sina_inc("sh000016", S("broad", "sse50"), cap=8000)),
+        ("csia500", "中证A500", "中证A500指数", "000510", "指数", lambda: sina_inc("sh000510", S("broad", "csia500"), cap=8000)),
+        ("csi500", "中证500", "中证500指数", "000905", "指数", lambda: sina_inc("sh000905", S("broad", "csi500"), cap=8000)),
+        ("csi1000", "中证1000", "中证1000指数", "000852", "指数", lambda: sina_inc("sh000852", S("broad", "csi1000"), cap=8000)),
+        ("csi2000", "中证2000", "中证2000指数", "159531", "ETF·跟踪中证2000指数", lambda: tencent_inc("sz159531", S("broad", "csi2000"), cap=8000)),
+        ("sz100", "深证100", "深证100指数", "399330", "指数", lambda: sina_inc("sz399330", S("broad", "sz100"), cap=8000)),
         ("cyb", "创业板指", "创业板指数", "399006", "指数", lambda: sina_inc("sz399006", S("broad", "cyb"), cap=8000)),
-        ("cyb50", "创业板50", "创业板50指数", "399673", "指数", lambda: sina_inc("sz399673", S("broad", "cyb50"))),
-        ("kc50", "科创50", "科创50指数", "000688", "指数", lambda: sina_inc("sh000688", S("broad", "kc50"))),
-        ("kc100", "科创100", "科创100指数", "000698", "指数", lambda: sina_inc("sh000698", S("broad", "kc100"))),
-        ("bz50", "北证50", "北证50成份指数", "899050", "指数", lambda: sina_inc("bj899050", S("broad", "bz50"))),
+        ("cyb50", "创业板50", "创业板50指数", "399673", "指数", lambda: sina_inc("sz399673", S("broad", "cyb50"), cap=8000)),
+        ("kc50", "科创50", "科创50指数", "000688", "指数", lambda: sina_inc("sh000688", S("broad", "kc50"), cap=8000)),
+        ("kc100", "科创100", "科创100指数", "000698", "指数", lambda: sina_inc("sh000698", S("broad", "kc100"), cap=8000)),
+        ("bz50", "北证50", "北证50成份指数", "899050", "指数", lambda: sina_inc("bj899050", S("broad", "bz50"), cap=8000)),
     ]
     out = {"updated": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"), "series": []}
     for key, short, name, code, typ, fn in specs:
