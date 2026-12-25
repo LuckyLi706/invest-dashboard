@@ -83,20 +83,52 @@ def qfq_consistent(old, new):
 
 # ---------- 数据源 ----------
 
+def fetch_json(url, timeout=30, attempts=4):
+    """公开行情接口偶发截断响应（IncompleteRead）；同一请求有限重试，
+    避免单个序列失败拖垮整站刷新。"""
+    import subprocess
+    import time
+    last_err = None
+    for attempt in range(attempts):
+        try:
+            # urllib 的 TLS 指纹会被腾讯接口间歇截断；curl 实测稳定。
+            raw = subprocess.run(
+                ["curl", "-fsS", "--compressed", "--max-time", str(timeout),
+                 "-A", "Mozilla/5.0", "-e", "https://gu.qq.com/", url],
+                check=True, capture_output=True, timeout=timeout + 5).stdout
+            return json.loads(raw.decode())
+        except Exception as e:
+            last_err = e
+            if attempt + 1 < attempts:
+                time.sleep(1.5 * (attempt + 1))
+    raise last_err
+
+
 def sina(symbol, n=1300):
     url = ("http://money.finance.sina.com.cn/quotes_service/api/json_v2.php/"
            f"CN_MarketData.getKLineData?symbol={symbol}&scale=240&ma=no&datalen={n}")
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    d = json.load(urllib.request.urlopen(req, timeout=25))
+    d = fetch_json(url, timeout=25)
     return [(r["day"], float(r["close"])) for r in d]
 
 
 def _tencent_page(url, code):
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    d = json.load(urllib.request.urlopen(req, timeout=30))
-    node = d["data"][code]
-    # 指数无复权问题；长周期请求时接口返回 day（未复权）而非 qfqday
-    return node.get("qfqday") or node.get("day") or []
+    # ifzq 主机偶发截断；同源备用主机依次回落，响应结构一致。
+    urls = [url]
+    if "://ifzq.gtimg.cn/" in url:
+        urls.append(url.replace("://ifzq.gtimg.cn/", "://web.ifzq.gtimg.cn/"))
+        urls.append(url.replace(
+            "https://ifzq.gtimg.cn/appstock/app/",
+            "https://proxy.finance.qq.com/ifzqgtimg/appstock/app/"))
+    last_err = None
+    for u in urls:
+        try:
+            d = fetch_json(u, timeout=30, attempts=2)
+            node = d["data"][code]
+            # 指数无复权问题；长周期请求时接口返回 day（未复权）而非 qfqday
+            return node.get("qfqday") or node.get("day") or []
+        except Exception as e:
+            last_err = e
+    raise RuntimeError(f"tencent_qfq {code} 三个主机均失败: {last_err}")
 
 
 def tencent_qfq(code, target=2600):
@@ -106,8 +138,9 @@ def tencent_qfq(code, target=2600):
     got = {}
     end = ""
     while len(got) < target:
+        count = min(640, target)
         arr = _tencent_page(
-            f"https://ifzq.gtimg.cn/appstock/app/newfqkline/get?param={code},day,,{end},640,qfq",
+            f"https://ifzq.gtimg.cn/appstock/app/newfqkline/get?param={code},day,,{end},{count},qfq",
             code)
         if not arr:
             break
@@ -129,8 +162,7 @@ def yahoo_index(symbol, rng="10y"):
     from zoneinfo import ZoneInfo
     ny = ZoneInfo("America/New_York")
     url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range={rng}&interval=1d"
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    d = json.loads(urllib.request.urlopen(req, timeout=30).read().decode())
+    d = fetch_json(url, timeout=30)
     r = d["chart"]["result"][0]
     out = []
     for t, c in zip(r["timestamp"], r["indicators"]["quote"][0]["close"]):
@@ -149,9 +181,7 @@ def _tencent_day_page(code, end, n=640):
     last_err = None
     for url in urls:
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0",
-                                                        "Referer": "https://gu.qq.com/"})
-            d = json.load(urllib.request.urlopen(req, timeout=30))
+            d = fetch_json(url, timeout=30, attempts=3)
             node = d["data"][code]
             arr = node.get("qfqday") or node.get("day")
             if arr:
@@ -169,7 +199,7 @@ def tencent_day(code, target=2600):
     got = {}
     end = ""
     while len(got) < target:
-        arr = _tencent_day_page(code, end)
+        arr = _tencent_day_page(code, end, n=min(640, target))
         if not arr:
             break
         new = 0
@@ -185,19 +215,19 @@ def tencent_day(code, target=2600):
 
 # ---------- 增量包装 ----------
 
-def sina_inc(symbol, old):
-    n = 300 if incremental_ok(old) else TARGET
-    return merge_pts(old, sina(symbol, n))
+def sina_inc(symbol, old, cap=TARGET):
+    n = 80 if (incremental_ok(old) and len(old or [])>=cap-100) else cap
+    return merge_pts(old, sina(symbol, n), cap=cap)
 
 
-def tencent_inc(code, old, day=False):
+def tencent_inc(code, old, day=False, cap=TARGET):
     fn = tencent_day if day else tencent_qfq
-    if incremental_ok(old):
-        new = fn(code, target=640)
+    if incremental_ok(old) and len(old or [])>=cap-100:
+        new = fn(code, target=80)
         if qfq_consistent(old, new):
-            return merge_pts(old, new)
+            return merge_pts(old, new, cap=cap)
         print(f"  {code} 前复权重定基（重叠段偏差 >0.5%），回落全量重拉")
-    return merge_pts(old, fn(code, target=TARGET))
+    return merge_pts(old, fn(code, target=cap), cap=cap)
 
 
 def yahoo_inc(symbol, old):
@@ -215,8 +245,7 @@ def treasury_rows(stop_date=None):
         url = ("https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPTA_WEB_TREASURYYIELD"
                "&columns=SOLAR_DATE,EMM00166466,EMM00166469"
                f"&sortColumns=SOLAR_DATE&sortTypes=-1&pageSize=500&pageNumber={page}")
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        d = json.load(urllib.request.urlopen(req, timeout=30))
+        d = fetch_json(url, timeout=30)
         for r in d["result"]["data"]:
             if r["EMM00166466"] is not None and r["EMM00166469"] is not None:
                 rows[r["SOLAR_DATE"][:10]] = (float(r["EMM00166466"]), float(r["EMM00166469"]))
@@ -384,7 +413,7 @@ def main():
 
     specs = [
         ("bank", "银行", "中证银行指数", "399986", "指数", lambda: sina_inc("sz399986", S("series", "bank"))),
-        ("div", "红利", "中证红利指数", "000922", "指数", lambda: tencent_inc("sh000922", S("series", "div"))),
+        ("div", "红利", "中证红利指数", "000922", "指数", lambda: tencent_inc("sh000922", S("series", "div"), cap=8000)),
         ("consume", "消费", "中证主要消费指数", "000932", "指数", lambda: sina_inc("sh000932", S("series", "consume"))),
         ("telecom", "通信", "5G通信ETF", "515050", "ETF·跟踪中证5G通信主题指数", lambda: tencent_inc("sh515050", S("series", "telecom"))),
         ("semi", "半导体", "半导体ETF", "512480", "ETF·跟踪中证全指半导体产品与设备指数", lambda: tencent_inc("sh512480", S("series", "semi"))),
@@ -406,7 +435,7 @@ def main():
         ("csi1000", "中证1000", "中证1000指数", "000852", "指数", lambda: sina_inc("sh000852", S("broad", "csi1000"))),
         ("csi2000", "中证2000", "中证2000指数", "159531", "ETF·跟踪中证2000指数", lambda: tencent_inc("sz159531", S("broad", "csi2000"))),
         ("sz100", "深证100", "深证100指数", "399330", "指数", lambda: sina_inc("sz399330", S("broad", "sz100"))),
-        ("cyb", "创业板指", "创业板指数", "399006", "指数", lambda: sina_inc("sz399006", S("broad", "cyb"))),
+        ("cyb", "创业板指", "创业板指数", "399006", "指数", lambda: sina_inc("sz399006", S("broad", "cyb"), cap=8000)),
         ("cyb50", "创业板50", "创业板50指数", "399673", "指数", lambda: sina_inc("sz399673", S("broad", "cyb50"))),
         ("kc50", "科创50", "科创50指数", "000688", "指数", lambda: sina_inc("sh000688", S("broad", "kc50"))),
         ("kc100", "科创100", "科创100指数", "000698", "指数", lambda: sina_inc("sh000698", S("broad", "kc100"))),

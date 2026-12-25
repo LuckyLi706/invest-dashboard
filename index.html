@@ -101,6 +101,8 @@
       <button class="range" data-r="750">近3年</button>
       <button class="range" data-r="1250">近5年</button>
       <button class="range" data-r="2500">近10年</button>
+      <button class="range" data-r="5000">近20年</button>
+      <button class="range" data-r="7500">近30年</button>
       <button class="range" data-r="0">全部</button>
     </div>
   </div>
@@ -154,7 +156,7 @@
     <div class="grid" id="grid-yield"></div>
   </section>
   <section id="sec-ratio" style="display:none">
-    <div class="panel-title"><span class="dot" style="background:#e11d48"></span>历史走势（近10年 · 创业板/中证红利/红利比）</div>
+    <div class="panel-title"><span class="dot" style="background:#e11d48"></span>历史走势（全历史 · 创业板/中证红利/红利比）</div>
     <div class="card">
       <div class="card-head">
         <div><div class="card-name">创业板红利比<span class="code">399006 ÷ 000922</span></div>
@@ -571,13 +573,15 @@ function switchTab(k){
     document.getElementById(TAB_SECTIONS[t]).style.display = t===k ? '' : 'none';
   });
   // 宽基指数默认看近10年（数据已扩到10年）；切回其他 tab 时恢复之前的区间
-  if((k==='broad'||k==='ratio') && rangeDays!==2500){
+  if(k==='broad' && rangeDays!==2500){
     if(savedRange===null) savedRange = rangeDays;
     applyRange(2500);
-  } else if(k!=='broad' && k!=='ratio' && savedRange!==null){
+  } else if(k!=='broad' && savedRange!==null){
     const r0 = savedRange; savedRange = null;
     applyRange(r0);
   }
+  if(k==='ratio' && rangeDays!==0){ if(savedRange===null) savedRange=rangeDays; applyRange(0); }
+  else if(k!=='ratio' && k!=='broad' && savedRange!==null){ const r0=savedRange; savedRange=null; applyRange(r0); }
   setTimeout(()=>{ Object.values(charts).forEach(c=>c.resize()); }, 60);
 }
 document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{
