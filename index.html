@@ -33,8 +33,8 @@
     padding: 5px 11px; border-radius: 999px; cursor: pointer; font-size: 12px; transition: .2s; }
   .range.active { background: #fff; color: var(--text); font-weight: 600;
     box-shadow: 0 1px 3px rgba(16,24,40,.12); }
-  main { padding: 20px 0 40px; }
-  .updated { color: var(--muted); font-size: 12px; margin-bottom: 14px; }
+  main { padding: 28px 0 40px; }
+  .updated { color: var(--muted); font-size: 12px; margin: 6px 0 18px; }
   .panel-title { font-size: 15px; font-weight: 700; margin: 6px 0 12px; letter-spacing: .3px;
     display: flex; align-items: center; gap: 8px; }
   .panel-title .dot { width: 8px; height: 8px; border-radius: 50%; }
@@ -156,21 +156,8 @@
     <div class="grid" id="grid-yield"></div>
   </section>
   <section id="sec-ratio" style="display:none">
-    <div class="panel-title"><span class="dot" style="background:#e11d48"></span>历史走势（全历史 · 创业板/中证红利/红利比）</div>
-    <div class="card">
-      <div class="card-head">
-        <div><div class="card-name">创业板红利比<span class="code">399006 ÷ 000922</span></div>
-        <div class="card-type">买入线 0.40 / 0.38 / 0.36 · 卖出台阶 0.65 / 0.75 / 0.85 · 红框为低比值积累区</div></div>
-        <div class="last-val"><div class="v" id="ratio-last">--</div>
-        <div class="d" id="ratio-date"></div></div>
-      </div>
-      <div class="stats" id="ratio-stats"></div>
-      <div class="card-name" style="margin-top:6px">各指数 ÷ 中证红利比值（全历史）</div>
-      <div class="card-type">创业板指置顶；每个指数单独一张图，按各自最长历史绘制</div>
-      <div class="broad-grid" id="grid-ratio-all" style="margin-top:12px"></div>
-      <div class="chart" style="height:420px" id="ch-ratio"></div>
-
-    </div>
+    <div class="panel-title"><span class="dot" style="background:#e11d48"></span>各指数 ÷ 中证红利 · 比值走势（全历史）</div>
+    <div class="broad-grid" id="grid-ratio-all"></div>
   </section>
 </main>
 <footer class="wrap">
@@ -386,7 +373,7 @@ function renderAll(){
   renderCards('def'); renderCards('atk'); renderCards('hk'); renderCards('us');
   renderBroad();
   renderYield();
-  renderRatio(); renderRatioAll();
+  renderRatioAll();
 }
 
 const YIELD_COLORS = { cn1y:'#65a30d', cn3y:'#f59e0b', cn5y:'#7c5cff', cn10y:'#0891b2', cn30y:'#db2777' };
