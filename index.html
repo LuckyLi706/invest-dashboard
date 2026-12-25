@@ -91,6 +91,7 @@
       <button class="tab" data-tab="us">🇺🇸 美股</button>
       <button class="tab" data-tab="broad">📊 宽基指数</button>
       <button class="tab" data-tab="yield">🏦 国债收益率</button>
+      <button class="tab" data-tab="ratio">⚖️ 创业板红利比</button>
     </div>
     <div class="ranges" id="ranges">
       <button class="range" data-r="22">近1月</button>
@@ -151,6 +152,19 @@
       <div class="chart" style="height:300px" id="ch-yield"></div>
     </div>
     <div class="grid" id="grid-yield"></div>
+  </section>
+  <section id="sec-ratio" style="display:none">
+    <div class="panel-title"><span class="dot" style="background:#e11d48"></span>历史走势（近10年 · 创业板/中证红利/红利比）</div>
+    <div class="card">
+      <div class="card-head">
+        <div><div class="card-name">创业板红利比<span class="code">399006 ÷ 000922</span></div>
+        <div class="card-type">买入线 0.40 / 0.38 / 0.36 · 卖出台阶 0.65 / 0.75 / 0.85 · 红框为低比值积累区</div></div>
+        <div class="last-val"><div class="v" id="ratio-last">--</div>
+        <div class="d" id="ratio-date"></div></div>
+      </div>
+      <div class="stats" id="ratio-stats"></div>
+      <div class="chart" style="height:420px" id="ch-ratio"></div>
+    </div>
   </section>
 </main>
 <footer class="wrap">
@@ -366,6 +380,7 @@ function renderAll(){
   renderCards('def'); renderCards('atk'); renderCards('hk'); renderCards('us');
   renderBroad();
   renderYield();
+  renderRatio();
 }
 
 const YIELD_COLORS = { cn1y:'#65a30d', cn3y:'#f59e0b', cn5y:'#7c5cff', cn10y:'#0891b2', cn30y:'#db2777' };
@@ -472,8 +487,72 @@ function renderYieldCards(){
   });
 }
 
-const TAB_ORDER = ['def','atk','hk','us','broad','yield'];
-const TAB_SECTIONS = { def:'sec-def', atk:'sec-atk', hk:'sec-hk', us:'sec-us', broad:'sec-broad', yield:'sec-yield' };
+
+function renderRatio(){
+  const cyb=(DATA.broad||[]).find(x=>x.key==='cyb');
+  const div=(DATA.series||[]).find(x=>x.key==='div');
+  if(!cyb||!div) return;
+  const dm={}; div.dates.forEach((d,i)=>dm[d]=div.closes[i]);
+  let rows=cyb.dates.map((d,i)=>[d,cyb.closes[i],dm[d]]).filter(r=>r[2]!=null);
+  if(rangeDays) rows=rows.slice(-Math.min(rangeDays,rows.length));
+  const dates=rows.map(r=>r[0]), cy=rows.map(r=>r[1]), dv=rows.map(r=>r[2]);
+  const ratio=rows.map(r=>+(r[1]/r[2]).toFixed(4));
+  const last=ratio[ratio.length-1];
+  document.getElementById('ratio-last').textContent=last.toFixed(3);
+  document.getElementById('ratio-date').textContent=dates[dates.length-1];
+  const zone=last<0.36?'2500元档':last<0.38?'2000元档':last<0.4?'1500元档':'不买区';
+  document.getElementById('ratio-stats').innerHTML=
+    `<div class="stat"><span class="k">当前档位</span><span class="n">${zone}</span></div>`+
+    `<div class="stat"><span class="k">创业板指</span><span class="n">${cy[cy.length-1]}</span></div>`+
+    `<div class="stat"><span class="k">中证红利</span><span class="n">${dv[dv.length-1]}</span></div>`+
+    `<div class="stat"><span class="k">区间最低比值</span><span class="n">${Math.min(...ratio).toFixed(3)}</span></div>`+
+    `<div class="stat"><span class="k">区间最高比值</span><span class="n">${Math.max(...ratio).toFixed(3)}</span></div>`;
+  // 低比值积累区：比值<0.4的连续段，间隔<60个交易日合并，长度>=20日才画框
+  const segs=[]; let st=null;
+  ratio.forEach((v,i)=>{ if(v<0.4&&st===null)st=i; if((v>=0.4||i===ratio.length-1)&&st!==null){segs.push([st,v<0.4?i:i-1]);st=null;} });
+  const merged=[];
+  segs.forEach(sg=>{ const m=merged[merged.length-1];
+    if(m&&sg[0]-m[1]<60)m[1]=sg[1]; else merged.push([...sg]); });
+  const areas=merged.filter(sg=>sg[1]-sg[0]>=20)
+    .map(sg=>[{xAxis:dates[sg[0]]},{xAxis:dates[sg[1]]}]);
+  let ch=charts['ratio'];
+  if(!ch){ ch=echarts.init(document.getElementById('ch-ratio')); charts['ratio']=ch; }
+  const ml=(v,c)=>({yAxis:v,lineStyle:{color:c,type:'dashed',width:1},
+    label:{formatter:String(v),color:c,fontSize:10,position:'insideEndTop'}});
+  ch.setOption({
+    backgroundColor:'transparent',
+    tooltip:{trigger:'axis',backgroundColor:'#fff',borderColor:'#e8eaee',
+      textStyle:{color:'#191d23',fontSize:12},
+      extraCssText:'box-shadow:0 6px 20px rgba(15,23,42,.12);border-radius:8px;padding:8px 10px;'},
+    legend:{top:0,textStyle:{color:'#5c6470',fontSize:12}},
+    grid:{left:8,right:14,top:34,bottom:8,containLabel:true},
+    xAxis:{type:'category',data:dates,boundaryGap:false,
+      axisLine:{lineStyle:{color:'#e8eaee'}},axisTick:{show:false},
+      axisLabel:{color:'#8a919e',fontSize:11,
+        formatter:(v,i)=>i%Math.ceil(dates.length/8)===0?v.slice(0,4):''}},
+    yAxis:[
+      {type:'value',scale:true,splitLine:{lineStyle:{color:'#eef0f3'}},
+       axisLabel:{color:'#8a919e',fontSize:11}},
+      {type:'value',scale:true,min:0.2,max:1.0,splitLine:{show:false},
+       axisLabel:{color:'#e11d48',fontSize:11,formatter:v=>v.toFixed(2)}}],
+    series:[
+      {name:'中证红利',type:'line',data:dv,showSymbol:false,smooth:false,
+       lineStyle:{width:1.2,color:'#7c8cf8'},itemStyle:{color:'#7c8cf8'}},
+      {name:'创业板指',type:'line',data:cy,showSymbol:false,smooth:false,
+       lineStyle:{width:1.2,color:'#0d9488'},itemStyle:{color:'#0d9488'}},
+      {name:'红利比',type:'line',yAxisIndex:1,data:ratio,showSymbol:false,smooth:false,
+       lineStyle:{width:1.6,color:'#e11d48'},itemStyle:{color:'#e11d48'},
+       markLine:{silent:true,symbol:'none',
+         data:[ml(0.4,'#e11d48'),ml(0.38,'#f59e0b'),ml(0.36,'#b45309'),
+               ml(0.65,'#25b877'),ml(0.75,'#0891b2'),ml(0.85,'#7c3aed')]},
+       markArea:{silent:true,itemStyle:{color:'rgba(225,29,72,0.05)',
+         borderColor:'#e11d48',borderWidth:1.5},data:areas}}
+    ]
+  },true);
+}
+
+const TAB_ORDER = ['def','atk','hk','us','broad','yield','ratio'];
+const TAB_SECTIONS = { def:'sec-def', atk:'sec-atk', hk:'sec-hk', us:'sec-us', broad:'sec-broad', yield:'sec-yield', ratio:'sec-ratio' };
 let curTab = 'def';
 let savedRange = null; // 进宽基 tab 前的用户区间，进宽基自动切近10年、离开时恢复
 function applyRange(days){
@@ -492,10 +571,10 @@ function switchTab(k){
     document.getElementById(TAB_SECTIONS[t]).style.display = t===k ? '' : 'none';
   });
   // 宽基指数默认看近10年（数据已扩到10年）；切回其他 tab 时恢复之前的区间
-  if(k==='broad' && rangeDays!==2500){
+  if((k==='broad'||k==='ratio') && rangeDays!==2500){
     if(savedRange===null) savedRange = rangeDays;
     applyRange(2500);
-  } else if(k!=='broad' && savedRange!==null){
+  } else if(k!=='broad' && k!=='ratio' && savedRange!==null){
     const r0 = savedRange; savedRange = null;
     applyRange(r0);
   }
