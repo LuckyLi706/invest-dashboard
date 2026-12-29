@@ -83,7 +83,7 @@ def qfq_consistent(old, new):
 
 # ---------- 数据源 ----------
 
-def fetch_json(url, timeout=30, attempts=4):
+def fetch_json(url, timeout=15, attempts=2):
     """公开行情接口偶发截断响应（IncompleteRead）；同一请求有限重试，
     避免单个序列失败拖垮整站刷新。"""
     import subprocess
@@ -107,7 +107,7 @@ def fetch_json(url, timeout=30, attempts=4):
 def sina(symbol, n=1300):
     url = ("http://money.finance.sina.com.cn/quotes_service/api/json_v2.php/"
            f"CN_MarketData.getKLineData?symbol={symbol}&scale=240&ma=no&datalen={n}")
-    d = fetch_json(url, timeout=25)
+    d = fetch_json(url, timeout=15)
     return [(r["day"], float(r["close"])) for r in d]
 
 
@@ -122,7 +122,7 @@ def _tencent_page(url, code):
     last_err = None
     for u in urls:
         try:
-            d = fetch_json(u, timeout=30, attempts=2)
+            d = fetch_json(u, timeout=15, attempts=2)
             node = d["data"][code]
             # 指数无复权问题；长周期请求时接口返回 day（未复权）而非 qfqday
             return node.get("qfqday") or node.get("day") or []
@@ -162,7 +162,7 @@ def yahoo_index(symbol, rng="10y"):
     from zoneinfo import ZoneInfo
     ny = ZoneInfo("America/New_York")
     url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range={rng}&interval=1d"
-    d = fetch_json(url, timeout=30)
+    d = fetch_json(url, timeout=15)
     r = d["chart"]["result"][0]
     out = []
     for t, c in zip(r["timestamp"], r["indicators"]["quote"][0]["close"]):
@@ -181,7 +181,7 @@ def _tencent_day_page(code, end, n=640):
     last_err = None
     for url in urls:
         try:
-            d = fetch_json(url, timeout=30, attempts=3)
+            d = fetch_json(url, timeout=15, attempts=2)
             node = d["data"][code]
             arr = node.get("qfqday") or node.get("day")
             if arr:
@@ -245,7 +245,7 @@ def treasury_rows(stop_date=None):
         url = ("https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPTA_WEB_TREASURYYIELD"
                "&columns=SOLAR_DATE,EMM00166466,EMM00166469"
                f"&sortColumns=SOLAR_DATE&sortTypes=-1&pageSize=500&pageNumber={page}")
-        d = fetch_json(url, timeout=30)
+        d = fetch_json(url, timeout=15)
         for r in d["result"]["data"]:
             if r["EMM00166466"] is not None and r["EMM00166469"] is not None:
                 rows[r["SOLAR_DATE"][:10]] = (float(r["EMM00166466"]), float(r["EMM00166469"]))
@@ -443,15 +443,36 @@ def main():
         ("kc100", "科创100", "科创100指数", "000698", "指数", lambda: sina_inc("sh000698", S("broad", "kc100"), cap=8000)),
         ("bz50", "北证50", "北证50成份指数", "899050", "指数", lambda: sina_inc("bj899050", S("broad", "bz50"), cap=8000)),
     ]
+    def safe_entry(sec, key, short, name, code, typ, fn):
+        # 单条序列抓取失败不拖垮整站：有旧数据就保留旧数据继续，
+        # 无旧数据才跳过该序列（下次运行再补）。
+        try:
+            return make_entry(key, short, name, code, typ, fn())
+        except Exception as e:
+            old = S(sec, key)
+            if old:
+                print(f"警告 {short} 抓取失败，保留旧数据至 {old[-1][0]}: {e}")
+                return make_entry(key, short, name, code, typ, old)
+            print(f"警告 {short} 抓取失败且无旧数据，本次跳过: {e}")
+            return None
+
     out = {"updated": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"), "series": []}
     for key, short, name, code, typ, fn in specs:
-        out["series"].append(make_entry(key, short, name, code, typ, fn()))
+        e = safe_entry("series", key, short, name, code, typ, fn)
+        if e:
+            out["series"].append(e)
 
     out["broad"] = []
     for key, short, name, code, typ, fn in broad_specs:
-        out["broad"].append(make_entry(key, short, name, code, typ, fn()))
+        e = safe_entry("broad", key, short, name, code, typ, fn)
+        if e:
+            out["broad"].append(e)
 
-    out["yields"] = build_yields(old_yields)
+    try:
+        out["yields"] = build_yields(old_yields)
+    except Exception as e:
+        print(f"警告 收益率抓取失败，保留旧数据: {e}")
+        out["yields"] = old_yields or []
 
     os.makedirs(os.path.join(BASE, "data"), exist_ok=True)
     with open(os.path.join(BASE, "data", "data.json"), "w") as f:
